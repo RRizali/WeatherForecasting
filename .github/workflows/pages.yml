@@ -1,0 +1,152 @@
+name: Publish rain dashboard
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prepare dashboard and fetch weather data
+        env:
+          WU_API_KEY: ${{ secrets.WU_API_KEY }}
+        run: |
+          mkdir -p dist public/api
+          if [ -z "${WU_API_KEY:-}" ]; then
+            printf '{"error":"WU_API_KEY is not configured"}\n' > public/api/rain.json
+            printf '{"error":"WU_API_KEY is not configured"}\n' > public/api/forecast.json
+            echo "WU_API_KEY is not configured; publishing without live weather data."
+          else
+            node --input-type=module <<'NODE'
+          import { writeFile } from "node:fs/promises";
+
+          const apiKey = process.env.WU_API_KEY;
+          async function getJson(url) {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`Weather API request failed: ${response.status}`);
+            return response.json();
+          }
+
+          function observationData(payload) {
+            const observations = payload?.observations ?? [];
+            const latest = observations.at(-1) ?? {};
+            const wet = observations.filter((item) => Number(item.metric?.precipTotal ?? 0) > 0);
+            const intervals = observations.slice(1).map((item, index) => {
+              const previous = observations[index];
+              return item.epoch && previous.epoch ? (item.epoch - previous.epoch) / 60 : 5;
+            }).filter((minutes) => minutes > 0 && minutes <= 60);
+            const interval = intervals.length
+              ? Math.max(1, Math.round(intervals.reduce((sum, minutes) => sum + minutes, 0) / intervals.length))
+              : 5;
+
+            return {
+              station: {
+                id: latest.stationID ?? "ITABAL1",
+                name: latest.neighborhood ?? "Stasiun ITABAL1",
+                latitude: latest.lat ?? -2.21,
+                longitude: latest.lon ?? 115.49,
+                elevation: latest.elevation ?? 29
+              },
+              latest: {
+                raining: Number(latest.metric?.precipRate ?? 0) > 0,
+                rainfall: wet.reduce((sum, item) => sum + Number(item.metric?.precipTotal ?? 0), 0),
+                durationMinutes: wet.length * interval,
+                temperature: latest.metric?.temp ?? null,
+                humidity: latest.humidity ?? null,
+                windSpeed: latest.metric?.windSpeed ?? null,
+                pressure: latest.metric?.pressure ?? null,
+                observedAt: latest.obsTimeLocal ?? null
+              }
+            };
+          }
+
+          function forecastData(payload) {
+            const times = payload?.validTimeLocal ?? [];
+            const valueAt = (field, index, fallback = null) =>
+              Array.isArray(payload?.[field]) && index < payload[field].length
+                ? payload[field][index]
+                : fallback;
+            return {
+              hours: times.slice(0, 240).map((time, index) => ({
+                time,
+                temperature: valueAt("temperature", index),
+                precipChance: valueAt("precipChance", index, 0),
+                precipType: valueAt("precipType", index, ""),
+                rainfall: valueAt("qpf", index, 0),
+                condition: valueAt("wxPhraseLong", index, "Cuaca"),
+                humidity: valueAt("relativeHumidity", index, 0),
+                windSpeed: valueAt("windSpeed", index, 0)
+              }))
+            };
+          }
+
+          const observationsUrl = new URL("https://api.weather.com/v2/pws/observations/all/1day");
+          observationsUrl.search = new URLSearchParams({
+            stationId: "ITABAL1",
+            format: "json",
+            units: "m",
+            numericPrecision: "decimal",
+            apiKey
+          });
+          const forecastUrl = new URL("https://api.weather.com/v3/wx/forecast/hourly/15day");
+          forecastUrl.search = new URLSearchParams({
+            geocode: "-2.21,115.49",
+            format: "json",
+            units: "m",
+            language: "id-ID",
+            apiKey
+          });
+
+          try {
+            const [observations, forecast] = await Promise.all([
+              getJson(observationsUrl),
+              getJson(forecastUrl)
+            ]);
+            await Promise.all([
+              writeFile("public/api/rain.json", `${JSON.stringify(observationData(observations))}\n`),
+              writeFile("public/api/forecast.json", `${JSON.stringify(forecastData(forecast))}\n`)
+            ]);
+          } catch {
+            console.error("Weather API failed. Check WU_API_KEY and the account's API access.");
+            process.exit(1);
+          }
+          NODE
+          fi
+          cp dashboard.html dist/index.html
+          cp -R public/api dist/api
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
