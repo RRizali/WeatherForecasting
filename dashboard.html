@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rain Observatory</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root { font-family: Inter, Segoe UI, sans-serif; color:#dceaf7; background:#07111f; }
+    *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(circle at 85% 10%,#1b4d6422,transparent 24rem),linear-gradient(135deg,#091422,#050b14)}
+    main{min-height:100vh;padding:22px 28px 28px;position:relative}.topbar{height:70px;display:flex;justify-content:space-between}
+    .topbar>div{display:flex;gap:12px}.brand{width:42px;height:42px;display:grid;place-items:center;border:1px solid #225b7d;border-radius:12px;color:#67ceff;background:#2583b515;font-size:26px}
+    .eyebrow{margin:0 0 3px;color:#7ba0b9;font-size:10px;letter-spacing:.22em;font-weight:800}h1{margin:0;font-size:21px}
+    .top-actions{display:flex;align-items:flex-start;gap:8px}.refresh{height:38px;display:flex;gap:8px;border:1px solid #1d3b51;border-radius:8px;background:#0b1a29;color:#91a9ba;padding:9px 12px;cursor:pointer}.refresh b{color:#59bdec}
+    .tabs{display:flex;gap:6px;margin:0 0 12px;padding:5px;width:max-content;border:1px solid #173349;border-radius:9px;background:#091521}
+    .tab{border:0;border-radius:6px;padding:9px 14px;background:transparent;color:#87a2b5;cursor:pointer;font-size:12px;font-weight:700}
+    .tab[aria-selected="true"]{background:#123149;color:#8bd8ff;box-shadow:inset 0 0 0 1px #1c5779}
+    .tab-panel[hidden]{display:none}
+    .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}.metric{min-height:92px;display:flex;align-items:center;gap:12px;padding:14px;background:#0a1822ee;border:1px solid #173349;border-radius:10px}
+    .icon{width:42px;height:42px;display:grid;place-items:center;border-radius:9px;background:#4191c61f;color:#55b3e8;font-size:21px}.metric p{margin:0 0 5px;color:#819bae;font-size:11px}.metric strong{font-size:21px}.metric small{font-size:12px;color:#91aabd}
+    .map-card{height:calc(100vh - 224px);min-height:430px;border:1px solid #173349;border-radius:11px;background:#091521;overflow:hidden}.map-header{height:64px;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #173349}
+    .map-header h2{margin:0;font-size:16px}.coords{display:flex;gap:8px}.coords span{padding:7px 9px;border:1px solid #1d3d53;border-radius:6px;color:#91aabd;background:#0b1a29;font-size:11px}
+    #map{height:calc(100% - 108px)}.leaflet-container{background:#0a1721}.leaflet-control-zoom a{background:#0b1a29!important;color:#dceaf7!important;border-color:#24445a!important}
+    .map-footer{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;color:#7894a7;border-top:1px solid #173349;font-size:11px}.map-footer div{display:flex;align-items:center;gap:8px}.dot{width:7px;height:7px;border-radius:50%;background:#4ecf91}
+    .forecast-card{border:1px solid #173349;border-radius:11px;background:#091521;overflow:hidden}
+    .forecast-header{display:flex;justify-content:space-between;align-items:center;padding:17px 18px;border-bottom:1px solid #173349}
+    .forecast-header h2{margin:0 0 5px;font-size:17px}.forecast-header p{margin:0;color:#829caf;font-size:12px}
+    .forecast-status{color:#79bce0;font-size:11px;text-align:right}
+    .forecast-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:12px 16px;border-bottom:1px solid #173349}
+    .summary-box{border:1px solid #173349;border-radius:8px;background:#0b1a29;padding:11px 12px}
+    .summary-box span{display:block;color:#819bae;font-size:11px;margin-bottom:5px}.summary-box strong{font-size:16px}
+    .forecast-scroll{max-height:calc(100vh - 380px);min-height:300px;overflow:auto}
+    .forecast-day{padding:10px 16px 3px;color:#7dcaf2;font-size:11px;font-weight:800;letter-spacing:.04em;position:sticky;top:0;background:#0a1a28;z-index:2;border-top:1px solid #173349}
+    .forecast-row{display:grid;grid-template-columns:104px 1.3fr 78px 110px 120px 90px;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid #102638;color:#dceaf7;font-size:12px}
+    .forecast-row.header{position:sticky;top:30px;z-index:1;background:#0b1a29;color:#7894a7;font-size:10px;font-weight:800;text-transform:uppercase}
+    .forecast-row .muted{color:#819bae}.condition-cell{display:flex;align-items:center;gap:8px}.weather-icon{font-size:18px;color:#78cfff}
+    .rain-chance{color:#78cfff}.empty-forecast{padding:50px 20px;text-align:center;color:#8da6b8}.empty-forecast strong{display:block;color:#dceaf7;margin-bottom:8px}
+    .forecast-footer{padding:11px 16px;border-top:1px solid #173349;color:#7894a7;font-size:11px}
+    .rain{position:fixed;inset:0;z-index:1000;pointer-events:none;overflow:hidden}.drop{position:absolute;top:-60px;width:1px;height:52px;transform:rotate(12deg);background:linear-gradient(transparent,#93d7f5a0);animation:fall .8s linear infinite}@keyframes fall{to{transform:translate(-45px,130vh) rotate(12deg)}}
+    @media(max-width:900px){main{padding:16px}.metrics{grid-template-columns:repeat(2,1fr)}.map-card{height:calc(100vh - 300px)}.forecast-row{grid-template-columns:90px 1fr 65px 90px}.forecast-row .hide-tablet{display:none}}
+    @media(max-width:560px){.top-actions{gap:4px}.refresh span{display:none}.metrics{gap:8px}.metric{min-height:78px;padding:10px}.coords{display:none}.tabs{width:100%}.tab{flex:1;padding:9px 7px}.forecast-header{align-items:flex-start;gap:10px}.forecast-summary{gap:6px;padding:9px}.summary-box{padding:9px 7px}.summary-box strong{font-size:13px}.forecast-row{grid-template-columns:70px 1fr 58px 72px;gap:5px;padding:9px 8px;font-size:10px}.forecast-row.header{font-size:9px}.forecast-row .hide-mobile{display:none}.forecast-day{padding-left:9px}.forecast-scroll{max-height:calc(100vh - 390px)}}
+  </style>
+</head>
+<body>
+  <main>
+    <div id="rain" class="rain" aria-hidden="true"></div>
+    <header class="topbar">
+      <div><span class="brand">◎</span><div><p class="eyebrow">RAIN OBSERVATORY</p><h1>Pantauan Hujan</h1></div></div>
+      <div class="top-actions">
+        <button class="refresh" id="refresh" type="button"><b>↻</b><span id="status">Mode pratinjau</span></button>
+        <button class="refresh" id="refreshForecast" type="button" hidden><b>↻</b><span>Perbarui forecast</span></button>
+      </div>
+    </header>
+    <nav class="tabs" role="tablist" aria-label="Tampilan cuaca">
+      <button class="tab" id="actualTab" role="tab" aria-selected="true" aria-controls="actualPanel">Aktual &amp; Peta</button>
+      <button class="tab" id="forecastTab" role="tab" aria-selected="false" aria-controls="forecastPanel">Hourly Forecast · 10 Hari</button>
+    </nav>
+    <section class="tab-panel" id="actualPanel" role="tabpanel" aria-labelledby="actualTab">
+    <section class="metrics">
+      <article class="metric"><span class="icon">☂</span><div><p>Kondisi hujan</p><strong id="condition">Hujan</strong></div></article>
+      <article class="metric"><span class="icon">◷</span><div><p>Durasi hujan</p><strong id="duration">75 <small>mnt</small></strong></div></article>
+      <article class="metric"><span class="icon">◉</span><div><p>Curah hujan</p><strong id="rainfall">14.6 <small>mm</small></strong></div></article>
+      <article class="metric"><span class="icon">≋</span><div><p>Intensitas</p><strong id="intensity">Aktif</strong></div></article>
+    </section>
+    <section class="map-card">
+      <div class="map-header"><div><p class="eyebrow">PETA CUACA</p><h2 id="stationName">Stasiun ITABAL1 <span>· ITABAL1</span></h2></div><div class="coords" id="coords"></div></div>
+      <div id="map"></div>
+      <footer class="map-footer"><div><span class="dot"></span><span id="elevation">Elevasi 29 m</span></div><div><span id="updated">Menunggu pembaruan</span></div></footer>
+    </section>
+    </section>
+    <section class="tab-panel" id="forecastPanel" role="tabpanel" aria-labelledby="forecastTab" hidden>
+      <section class="forecast-card">
+        <header class="forecast-header">
+          <div><h2>Hourly Forecast</h2><p id="forecastLocation">Stasiun ITABAL1 · 10 hari ke depan</p></div>
+          <div class="forecast-status" id="forecastStatus">Memuat forecast…</div>
+        </header>
+        <div class="forecast-summary">
+          <div class="summary-box"><span>Jam dengan peluang hujan</span><strong id="rainHours">—</strong></div>
+          <div class="summary-box"><span>Estimasi total hujan</span><strong id="forecastRainTotal">—</strong></div>
+          <div class="summary-box"><span>Rentang suhu</span><strong id="temperatureRange">—</strong></div>
+        </div>
+        <div class="forecast-scroll" id="forecastScroll">
+          <div class="empty-forecast"><strong>Menunggu data prakiraan</strong>Forecast per jam akan ditampilkan di sini.</div>
+        </div>
+        <footer class="forecast-footer" id="forecastUpdated">Forecast disegarkan otomatis setiap jam.</footer>
+      </section>
+    </section>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const fallback={station:{id:"ITABAL1",name:"Stasiun ITABAL1",latitude:-2.21,longitude:115.49,elevation:29},latest:{raining:true,rainfall:14.6,durationMinutes:75,observedAt:"2026-12-21 13:30"}};
+    let data=fallback;
+    let forecastData=[];
+    const map=L.map("map").setView([-2.21,115.49],12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"&copy; OpenStreetMap"}).addTo(map);
+    let marker=L.marker([-2.21,115.49]).addTo(map);
+    function durationText(minutes){if(!minutes)return "0";const h=Math.floor(minutes/60),m=minutes%60;return h?`${h} jam ${m} mnt`:`${m} mnt`;}
+    function render(){
+      const s=data.station,l=data.latest,position=[s.latitude,s.longitude];
+      document.getElementById("condition").textContent=l.raining?"Hujan":"Tidak hujan";
+      document.getElementById("duration").innerHTML=`${durationText(l.durationMinutes)}`;
+      document.getElementById("rainfall").innerHTML=`${Number(l.rainfall).toFixed(1)} <small>mm</small>`;
+      document.getElementById("intensity").textContent=l.raining?"Aktif":"Nol";
+      document.getElementById("stationName").innerHTML=`${s.name} <span>· ${s.id}</span>`;
+      document.getElementById("elevation").textContent=`Elevasi ${s.elevation} m`;
+      document.getElementById("coords").innerHTML=`<span>${Math.abs(s.latitude).toFixed(2)}° ${s.latitude>=0?"LU":"LS"}</span><span>${Math.abs(s.longitude).toFixed(2)}° ${s.longitude>=0?"BT":"BB"}</span>`;
+      map.setView(position,12);marker.setLatLng(position).bindTooltip(`<strong>${s.id}</strong><br>${Number(l.rainfall).toFixed(1)} mm · ${durationText(l.durationMinutes)}`,{permanent:true,direction:"top"});
+      const rain=document.getElementById("rain");rain.innerHTML="";
+      if(l.raining){for(let i=0;i<44;i++){const d=document.createElement("span");d.className="drop";d.style.left=`${(i*37)%100}%`;d.style.animationDelay=`-${(i*.17)%2}s`;rain.appendChild(d)}} else rain.innerHTML="";
+    }
+    const tabs=[document.getElementById("actualTab"),document.getElementById("forecastTab")];
+    function selectTab(tab){
+      const forecast=tab===tabs[1];
+      tabs.forEach((item,index)=>item.setAttribute("aria-selected",String(index===(forecast?1:0))));
+      document.getElementById("actualPanel").hidden=forecast;
+      document.getElementById("forecastPanel").hidden=!forecast;
+      document.getElementById("refresh").hidden=forecast;
+      document.getElementById("refreshForecast").hidden=!forecast;
+      if(forecast){map.invalidateSize();if(!forecastData.length)loadForecast();}
+    }
+    tabs.forEach(tab=>tab.addEventListener("click",()=>selectTab(tab)));
+    function localDate(value){
+      const date=new Date(value);
+      return Number.isNaN(date.getTime())?String(value||"Waktu tidak tersedia"):date.toLocaleString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+    }
+    function localHour(value){
+      const date=new Date(value);
+      return Number.isNaN(date.getTime())?String(value||"--"):date.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+    }
+    function iconFor(item){
+      if(item.precipType&&item.precipType!=="rain"&&item.precipType!=="precip")return "❄";
+      if(Number(item.precipChance)>=40||Number(item.rainfall)>0)return "🌧";
+      return "☁";
+    }
+    function renderForecast(items){
+      forecastData=items.slice(0,240);
+      const list=document.getElementById("forecastScroll");
+      list.replaceChildren();
+      if(!forecastData.length){
+        list.innerHTML='<div class="empty-forecast"><strong>Data forecast belum tersedia</strong>Periksa konfigurasi API Weather Underground lalu coba perbarui.</div>';
+        return;
+      }
+      const rainHours=forecastData.filter(item=>Number(item.precipChance)>=40||Number(item.rainfall)>0).length;
+      const rainTotal=forecastData.reduce((sum,item)=>sum+Number(item.rainfall||0),0);
+      const temperatures=forecastData.map(item=>Number(item.temperature)).filter(Number.isFinite);
+      document.getElementById("rainHours").textContent=`${rainHours} jam`;
+      document.getElementById("forecastRainTotal").textContent=`${rainTotal.toFixed(1)} mm`;
+      document.getElementById("temperatureRange").textContent=temperatures.length?`${Math.min(...temperatures).toFixed(0)}°–${Math.max(...temperatures).toFixed(0)}°C`:"—";
+      let previousDay="";
+      for(const item of forecastData){
+        const date=new Date(item.time);
+        const day=Number.isNaN(date.getTime())?String(item.time||"Prakiraan"):date.toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+        if(day!==previousDay){
+          const heading=document.createElement("div");heading.className="forecast-day";heading.textContent=day;list.appendChild(heading);previousDay=day;
+        }
+        const row=document.createElement("div");row.className="forecast-row";
+        const values=[
+          {text:localHour(item.time),className:""},
+          {text:`${iconFor(item)} ${item.condition||"Cuaca"}`,className:"condition-cell"},
+          {text:Number.isFinite(Number(item.temperature))?`${Number(item.temperature).toFixed(0)}°C`:"—",className:""},
+          {text:`${Number(item.precipChance)||0}%`,className:"rain-chance"},
+          {text:`${Number(item.rainfall||0).toFixed(1)} mm`,className:"hide-tablet hide-mobile"},
+          {text:`${Number(item.humidity)||0}%`,className:"hide-tablet hide-mobile"}
+        ];
+        for(const value of values){const cell=document.createElement("span");cell.className=value.className;cell.textContent=value.text;row.appendChild(cell);}
+        list.appendChild(row);
+      }
+    }
+    async function loadForecast(){
+      const status=document.getElementById("forecastStatus");
+      status.textContent="Mengambil data…";
+      try{
+        const response=await fetch("./api/forecast.json");
+        if(!response.ok)throw new Error(`API ${response.status}`);
+        const result=await response.json();
+        if(result.error)throw new Error(result.error);
+        renderForecast(result.hours||[]);
+        status.textContent="Data live · 10 hari";
+        document.getElementById("forecastUpdated").textContent=`Diperbarui ${new Date().toLocaleString("id-ID")} · pembaruan otomatis setiap jam`;
+      }catch(error){
+        status.textContent="API belum terhubung";
+        if(!forecastData.length){
+          const list=document.getElementById("forecastScroll");
+          list.innerHTML='<div class="empty-forecast"><strong>Forecast belum dapat dimuat</strong>Hubungkan API Weather Underground (Hourly Forecast) untuk menampilkan prakiraan per jam hingga 10 hari.</div>';
+        }
+        document.getElementById("forecastUpdated").textContent="Pembaruan otomatis setiap jam saat API terhubung.";
+      }
+    }
+    async function load(){
+      try{const r=await fetch("./api/rain.json");if(!r.ok)throw new Error("API "+r.status);data=await r.json();if(data.error)throw new Error(data.error);document.getElementById("status").textContent="Data langsung";document.getElementById("updated").textContent=`Diperbarui ${new Date().toLocaleTimeString("id-ID")}`;}
+      catch(e){document.getElementById("status").textContent="Mode pratinjau";document.getElementById("updated").textContent="API belum terhubung";}
+      render();
+    }
+    document.getElementById("refresh").addEventListener("click",load);
+    document.getElementById("refreshForecast").addEventListener("click",loadForecast);
+    load();setInterval(load,300000);setInterval(loadForecast,3600000);
+  </script>
+</body>
+</html>
