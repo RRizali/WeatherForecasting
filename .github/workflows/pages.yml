@@ -1,4 +1,4 @@
-name: Publish rain dashboard
+name: Update rain data
 
 on:
   push:
@@ -8,19 +8,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
-  group: github-pages
+  group: weather-data
   cancel-in-progress: true
 
 jobs:
-  publish:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  update-data:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -35,11 +30,11 @@ jobs:
         env:
           WU_API_KEY: ${{ secrets.WU_API_KEY }}
         run: |
-          mkdir -p dist public/api
+          mkdir -p api
           if [ -z "${WU_API_KEY:-}" ]; then
-            printf '{"error":"WU_API_KEY is not configured"}\n' > public/api/rain.json
-            printf '{"error":"WU_API_KEY is not configured"}\n' > public/api/forecast.json
-            echo "WU_API_KEY is not configured; publishing without live weather data."
+            printf '{"error":"WU_API_KEY is not configured"}\n' > api/rain.json
+            printf '{"error":"WU_API_KEY is not configured"}\n' > api/forecast.json
+            echo "WU_API_KEY is not configured; weather data files contain an error message."
           else
             node --input-type=module <<'NODE'
           import { writeFile } from "node:fs/promises";
@@ -127,8 +122,8 @@ jobs:
               getJson(forecastUrl)
             ]);
             await Promise.all([
-              writeFile("public/api/rain.json", `${JSON.stringify(observationData(observations))}\n`),
-              writeFile("public/api/forecast.json", `${JSON.stringify(forecastData(forecast))}\n`)
+              writeFile("api/rain.json", `${JSON.stringify(observationData(observations))}\n`),
+              writeFile("api/forecast.json", `${JSON.stringify(forecastData(forecast))}\n`)
             ]);
           } catch {
             console.error("Weather API failed. Check WU_API_KEY and the account's API access.");
@@ -136,19 +131,15 @@ jobs:
           }
           NODE
           fi
-          cp dashboard.html dist/index.html
-          cp -R public/api dist/api
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Commit data for Netlify
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add api/rain.json api/forecast.json
+          if git diff --cached --quiet; then
+            echo "Weather data has not changed."
+          else
+            git commit -m "Update hourly weather data"
+            git push
+          fi
