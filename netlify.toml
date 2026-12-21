@@ -1,7 +1,3 @@
 [build]
-  command = """
-mkdir -p dist/api
-cp dashboard.html dist/index.html
-if [ -d api ]; then cp -R api/. dist/api/; fi
-"""
+  command = "mkdir -p dist/api && cp dashboard.html dist/index.html && if [ -d api ]; then cp -R api/. dist/api/; fi"
   publish = "dist"
